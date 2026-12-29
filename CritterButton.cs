@@ -678,7 +678,6 @@ public class MainForm : Form
         rWeb.Checked = cur.Action == "web"; rApp.Checked = cur.Action == "app"; rKey.Checked = cur.Action == "key";
         key.SelectedItem = cur.Key; if (key.SelectedIndex < 0) key.SelectedIndex = 0;
         cC.Checked = cur.Mods.Contains("C"); cA.Checked = cur.Mods.Contains("A"); cS.Checked = cur.Mods.Contains("S"); cW.Checked = cur.Mods.Contains("W");
-        remove.Enabled = set.Toys.Count > 1;
         loading = was;
     }
 
@@ -708,10 +707,16 @@ public class MainForm : Form
 
     void RemoveToy()
     {
-        if (set.Toys.Count < 2) return;
         if (MessageBox.Show(this, "Remove " + cur + " and forget its sound?", "Critter Button", MessageBoxButtons.YesNo) != DialogResult.Yes) return;
-        eng.CancelLearning();
-        set.Toys.Remove(cur); Relist(set.Toys[0]); Save();
+        DropToy();
+    }
+
+    void DropToy()
+    {
+        eng.CancelLearning(); flash = null;
+        set.Toys.Remove(cur);
+        if (set.Toys.Count == 0) set.Toys.Add(new Toy());     // always leave one to teach
+        Relist(set.Toys[0]); Save();
     }
 
     void Relabel() { if (!toys.IsDisposed) Relist(cur); }
