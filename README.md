@@ -34,6 +34,7 @@ It has been tried with two real toys so far: a coquí frog and a "mine" seagull.
 | --- | --- |
 | It misses presses | Move **Sensitivity** toward Eager, or teach it again with the toy where it normally sits |
 | It says "Almost heard" your toy | It was close: nudge **Sensitivity** toward Eager |
+| It misses the first press after a long break | It lets go of the mic after up to 10 minutes away so your PC can sleep. Move the mouse to wake it, or untick **Let my PC sleep when I'm away** |
 | It goes off by itself | Move **Sensitivity** toward Strict |
 | **Start with Windows** won't stay ticked | Your security software may be blocking it. When it works, it adds a shortcut to your Startup folder (**Win+R**, `shell:startup`) |
 | "Can't hear a microphone" | Pick another microphone, and allow desktop apps in Windows Settings > Privacy > Microphone |
@@ -46,6 +47,10 @@ Expect a delay of a bit under half a second, because the app has to hear the sta
 Critter Button is a hobby project, so it isn't signed by a known publisher, and it listens to the microphone and can press keys for you. Security software is right to be curious about that. Bitdefender blocked early versions that built themselves with an install script, so there is now one ready-made app instead.
 
 Please don't turn your antivirus off for it. The app is built by GitHub from the code in this repo, and each release lists the file's SHA-256 fingerprint so you can check your copy. You can also read `CritterButton.cs` or build it yourself. If you're satisfied and it is still blocked, you can report a false positive to your antivirus maker or allow just this program. If you're not sure, don't run it.
+
+## Sharing the microphone
+
+Other apps can use the microphone at the same time. On calls, people will hear your toy and it will still do its thing, so right-click the tray icon and pause first. With a Bluetooth headset, pick a different microphone in the app: using the headset's own mic can make everything you hear sound worse.
 
 ## Privacy
 

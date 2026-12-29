@@ -313,7 +313,8 @@ public class Mic
     }
 
     public volatile string Device = "";     // empty = Windows default
-    public volatile bool Paused;
+    public volatile bool Paused;            // by the person
+    public volatile bool Resting;           // by us, so the PC can sleep
     public volatile bool Working;
     volatile bool restart, quit;
     readonly ToyEngine eng;
@@ -331,7 +332,7 @@ public class Mic
         while (!quit)
         {
             restart = false;
-            try { if (!Paused) Session(); } catch (Exception) { }
+            try { if (!Paused && !Resting) Session(); } catch (Exception) { }
             Working = false; eng.Level = -90;
             for (int i = 0; i < 10 && !quit && !restart; i++) Thread.Sleep(100);
         }
@@ -361,7 +362,7 @@ public class Mic
             if (waveInStart(h) != 0) return;
             short[] s = new short[samples];
             int next = 0, idle = 0;
-            while (!quit && !restart && !Paused)
+            while (!quit && !restart && !Paused && !Resting)
             {
                 WaveHdr w = (WaveHdr)Marshal.PtrToStructure(hdr[next], typeof(WaveHdr));
                 if ((w.flags & 1) == 0)
@@ -404,6 +405,7 @@ public class Settings
 
     public List<Toy> Toys = new List<Toy>();
     public string Mic = "";
+    public bool Rest = true;                // let the PC sleep
     public bool Migrated;
 
     public void Load()
@@ -411,7 +413,7 @@ public class Settings
         if (File.Exists(FilePath))
         {
             Dictionary<string, string> d = Read(FilePath);
-            Mic = Get(d, "mic", "");
+            Mic = Get(d, "mic", ""); Rest = Get(d, "rest", "1") != "0";
             int n = Int(Get(d, "toys", "0"), 0);
             for (int i = 0; i < n; i++) Toys.Add(ReadToy(d, "toy" + i + "."));
         }
@@ -429,7 +431,7 @@ public class Settings
     public void Save()
     {
         List<string> l = new List<string>();
-        l.Add("mic=" + Clean(Mic)); l.Add("toys=" + Toys.Count);
+        l.Add("mic=" + Clean(Mic)); l.Add("rest=" + (Rest ? "1" : "0")); l.Add("toys=" + Toys.Count);
         for (int i = 0; i < Toys.Count; i++)
         {
             Toy t = Toys[i]; string p = "toy" + i + ".";
@@ -559,6 +561,58 @@ public static class Actions
     static uint Ext(byte b) { return (b >= 0x21 && b <= 0x2E) || b == 0x5B || b >= 0xAD ? 1u : 0u; }
 }
 
+// ---------------------------------------------------------------- letting the PC sleep
+// Windows won't go to sleep while an app holds the microphone. So when nobody has been
+// around for a while, let go of it, and pick it up again when they come back.
+public static class Away
+{
+    [StructLayout(LayoutKind.Sequential)] struct LastInput { public uint size, time; }
+    [StructLayout(LayoutKind.Sequential)] struct PowerStatus { public byte ac, battery, percent, saver; public uint life, full; }
+    [DllImport("user32.dll")] static extern bool GetLastInputInfo(ref LastInput i);
+    [DllImport("kernel32.dll")] static extern bool GetSystemPowerStatus(out PowerStatus s);
+    [DllImport("kernel32.dll")] static extern IntPtr LocalFree(IntPtr p);
+    [DllImport("powrprof.dll")] static extern uint PowerGetActiveScheme(IntPtr root, out IntPtr scheme);
+    [DllImport("powrprof.dll")] static extern uint PowerReadACValueIndex(IntPtr root, IntPtr scheme, ref Guid group, ref Guid setting, out uint value);
+    [DllImport("powrprof.dll")] static extern uint PowerReadDCValueIndex(IntPtr root, IntPtr scheme, ref Guid group, ref Guid setting, out uint value);
+    [DllImport("powrprof.dll")] static extern uint CallNtPowerInformation(int level, IntPtr input, uint inSize, out uint output, uint outSize);
+
+    // Seconds since the mouse or keyboard was last used.
+    public static double IdleSeconds()
+    {
+        LastInput i = new LastInput(); i.size = 8;
+        return GetLastInputInfo(ref i) ? unchecked((uint)Environment.TickCount - i.time) / 1000.0 : 0;
+    }
+
+    // How long Windows is set to wait before sleeping. 0 means never.
+    public static uint SleepSeconds()
+    {
+        IntPtr scheme;
+        if (PowerGetActiveScheme(IntPtr.Zero, out scheme) != 0) return 0;
+        try
+        {
+            Guid group = new Guid("238C9FA8-0AAD-41ED-83F4-97BE242C8F20"), setting = new Guid("29F6C1DB-86DA-48C5-9FDB-F2B67B1F44DA");
+            PowerStatus p; uint v;
+            bool battery = GetSystemPowerStatus(out p) && p.ac == 0;
+            uint err = battery ? PowerReadDCValueIndex(IntPtr.Zero, scheme, ref group, ref setting, out v)
+                               : PowerReadACValueIndex(IntPtr.Zero, scheme, ref group, ref setting, out v);
+            return err == 0 ? v : 0;
+        }
+        finally { LocalFree(scheme); }
+    }
+
+    // True while something such as a video is keeping the screen on.
+    public static bool ScreenInUse()
+    {
+        uint state;
+        return CallNtPowerInformation(16, IntPtr.Zero, 0, out state, 4) == 0 && (state & 2) != 0;
+    }
+
+    public static bool ShouldRest(double idle, uint sleep, bool screenInUse)
+    {
+        return sleep > 0 && !screenInUse && idle >= Math.Min(600, sleep);
+    }
+}
+
 // ---------------------------------------------------------------- start with Windows
 // A plain shortcut in the person's own Startup folder, where they can see it and delete it.
 public static class Startup
@@ -624,7 +678,7 @@ public class MainForm : Form
     readonly Button teach = new Button(), test = new Button(), browse = new Button(), add = new Button(), remove = new Button();
     readonly RadioButton rWeb = new RadioButton(), rApp = new RadioButton(), rKey = new RadioButton();
     readonly TextBox name = new TextBox(), url = new TextBox(), path = new TextBox();
-    readonly CheckBox cC = new CheckBox(), cA = new CheckBox(), cS = new CheckBox(), cW = new CheckBox(), boot = new CheckBox();
+    readonly CheckBox cC = new CheckBox(), cA = new CheckBox(), cS = new CheckBox(), cW = new CheckBox(), boot = new CheckBox(), rest = new CheckBox();
     readonly ComboBox toys = new ComboBox(), key = new ComboBox(), dev = new ComboBox();
     readonly TrackBar sens = new TrackBar();
     readonly Panel meter = new Panel();
@@ -672,7 +726,8 @@ public class MainForm : Form
         Head("Settings", 496);
         Lab("Microphone", 20, 527, 150);
         dev.DropDownStyle = ComboBoxStyle.DropDownList; dev.SetBounds(180, 524, 280, 25); Controls.Add(dev);
-        Check(boot, "Start with Windows", 20, 560, 200);
+        Check(boot, "Start with Windows", 20, 560, 158);
+        Check(rest, "Let my PC sleep when I'm away", 180, 560, 280);
         Label priv = new Label(); priv.Text = "Sound is checked on this PC only. Nothing is recorded or sent."; priv.ForeColor = Color.FromArgb(95, 100, 95);
         priv.SetBounds(20, 592, 440, 22); Controls.Add(priv);
 
@@ -680,6 +735,7 @@ public class MainForm : Form
         toys.SelectedIndex = 0; ShowToy();
         FillMics();
         boot.Checked = Startup.IsOn(Application.ExecutablePath);
+        rest.Checked = set.Rest;
 
         toys.SelectedIndexChanged += delegate { if (!loading) { eng.CancelLearning(); flash = null; ShowToy(); } };
         add.Click += delegate { AddToy(); };
@@ -700,9 +756,10 @@ public class MainForm : Form
         test.Click += delegate { Fire(cur, "Tried it"); };
         teach.Click += delegate { heard = 0; if (eng.Learning) eng.CancelLearning(); else { flash = null; eng.StartLearning(cur); } };
         boot.CheckedChanged += delegate { SetBoot(); };
+        rest.CheckedChanged += delegate { set.Rest = rest.Checked; Save(); };
         meter.Paint += PaintMeter;
 
-        eng.Heard = delegate(Toy t) { Ui(delegate { Fire(t, "Heard " + t + "!"); }); };
+        eng.Heard = delegate(Toy t) { Ui(delegate { lastToy = DateTime.UtcNow; Fire(t, "Heard " + t + "!"); }); };
         eng.Nearly = delegate(Toy t) { Ui(delegate { Flash("Almost heard " + t + ". Try more Eager?"); }); };
         eng.SampleHeard = delegate(int n) { Ui(delegate { heard = n; }); };
         eng.LearnDone = delegate(Toy t, bool ok, Toy twin) { Ui(delegate {
@@ -721,7 +778,25 @@ public class MainForm : Form
         IntPtr force = Handle;                 // so other threads can post to the window
         mic = new Mic(eng); mic.Device = set.Mic; mic.Restart();
         tick.Interval = 60; tick.Tick += delegate { Refresh2(); }; tick.Start();
+        away.Interval = 1000; away.Tick += delegate { CheckAway(); }; away.Start();
         Refresh2();
+    }
+
+    readonly System.Windows.Forms.Timer away = new System.Windows.Forms.Timer();
+    DateTime lastToy = DateTime.UtcNow;
+    void CheckAway()
+    {
+        bool r = false;
+        try
+        {
+            // Pressing a toy counts as being here.
+            double idle = Math.Min(Away.IdleSeconds(), Math.Max(0, (DateTime.UtcNow - lastToy).TotalSeconds));
+            if (set.Rest && !eng.Learning && idle >= 30) r = Away.ShouldRest(idle, Away.SleepSeconds(), Away.ScreenInUse());
+        }
+        catch (Exception) { }
+        if (r == mic.Resting) return;
+        mic.Resting = r;
+        if (!r) mic.Restart();
     }
 
     // ---- toys
@@ -813,6 +888,7 @@ public class MainForm : Form
         if (teach.Text != tt) teach.Text = tt;
         int trained = 0; foreach (Toy t in set.Toys) if (t.Trained) trained++;
         if (mic.Paused) { s = "Paused"; h = "Right-click the critter icon by the clock to resume."; }
+        else if (mic.Resting) { s = "Resting until you're back"; h = "Move the mouse or press a key to start listening again."; }
         else if (!mic.Working) { s = "Can't hear a microphone"; h = "Plug one in or pick another below. Also check Windows\nSettings > Privacy > Microphone > let desktop apps use it."; }
         else if (eng.Learning)
         {

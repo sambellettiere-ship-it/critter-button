@@ -33,6 +33,7 @@ jobs:
         run: |
           $csc = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
           & $csc /nologo /main:StartupTest /out:startup.exe CritterButton.cs tests\StartupTest.cs
+          powercfg /change standby-timeout-ac 7
           .\startup.exe; if ($LASTEXITCODE) { exit 1 }
           # Now start the app the way Windows would at sign-in: through the shortcut.
           Stop-Process -Name CritterButton; Start-Sleep 2
