@@ -1,0 +1,33 @@
+name: Draft release
+# Run by hand from the Actions tab. Builds CritterButton.exe on GitHub's own machine
+# and attaches it to a DRAFT release, which stays private until someone publishes it.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version, such as v1.0.0
+        required: true
+        default: v1.0.0
+permissions:
+  contents: write
+jobs:
+  draft:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test and build
+        shell: cmd
+        run: |
+          set CSC="%WINDIR%\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
+          %CSC% /nologo /main:DetectionTest /out:test.exe CritterButton.cs tests\DetectionTest.cs || exit /b 1
+          test.exe || exit /b 1
+          %CSC% /nologo /optimize /target:winexe /out:CritterButton.exe CritterButton.cs || exit /b 1
+      - name: Create the draft
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          $hash = (Get-FileHash CritterButton.exe -Algorithm SHA256).Hash
+          $notes = "Download **CritterButton.exe** and double-click it.`n`nBuilt by GitHub Actions from commit $env:GITHUB_SHA.`nSHA-256: ``$hash``"
+          gh release create $env:VERSION CritterButton.exe --draft --title "Critter Button $env:VERSION" --notes $notes --target $env:GITHUB_SHA

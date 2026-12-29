@@ -12,6 +12,9 @@ using System.Threading;
 using System.Windows.Forms;
 
 [assembly: System.Reflection.AssemblyTitle("Critter Button")]
+[assembly: System.Reflection.AssemblyProduct("Critter Button")]
+[assembly: System.Reflection.AssemblyDescription("Listens for sound toys and uses them as buttons. https://github.com/sambellettiere-ship-it/critter-button")]
+[assembly: System.Reflection.AssemblyVersion("1.0.0.0")]
 
 // ---------------------------------------------------------------- one toy
 public class Toy
@@ -623,7 +626,7 @@ public class MainForm : Form
         foreach (Toy t in set.Toys) toys.Items.Add(t);
         toys.SelectedIndex = 0; ShowToy();
         FillMics();
-        try { using (Microsoft.Win32.RegistryKey k = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(RunKey)) boot.Checked = k != null && k.GetValue("CritterButton") != null; }
+        try { using (Microsoft.Win32.RegistryKey k = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(RunKey)) boot.Checked = k != null && (string)k.GetValue("CritterButton") == StartCommand; }
         catch (Exception) { }
 
         toys.SelectedIndexChanged += delegate { if (!loading) { eng.CancelLearning(); flash = null; ShowToy(); } };
@@ -791,6 +794,8 @@ public class MainForm : Form
         }
     }
 
+    static string StartCommand { get { return "\"" + Application.ExecutablePath + "\" --tray"; } }
+
     void SetBoot()
     {
         try
@@ -798,7 +803,7 @@ public class MainForm : Form
             using (Microsoft.Win32.RegistryKey k = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(RunKey))
                 if (boot.Checked)
                 {
-                    k.SetValue("CritterButton", "\"" + Application.ExecutablePath + "\" --tray");
+                    k.SetValue("CritterButton", StartCommand);
                     k.DeleteValue("FrogButton", false);      // this app's first version
                 }
                 else k.DeleteValue("CritterButton", false);
@@ -813,8 +818,6 @@ public class MainForm : Form
         int i = set.Mic == "" ? 0 : dev.Items.IndexOf(set.Mic);
         dev.SelectedIndex = i < 0 ? 0 : i;
     }
-
-    public void Quit() { Ui(delegate { exiting = true; Close(); }); }
 
     void ToTray()
     {
@@ -871,27 +874,16 @@ public static class Program
     [STAThread]
     public static void Main(string[] args)
     {
-        // The installer runs "CritterButton.exe --quit" so an old copy closes itself
-        // politely before it is replaced.
         bool mine;
-        using (EventWaitHandle bye = new EventWaitHandle(false, EventResetMode.AutoReset, "CritterButton.Quit"))
         using (Mutex m = new Mutex(true, "CritterButton.SingleInstance", out mine))
         {
-            if (Array.IndexOf(args, "--quit") >= 0)
-            {
-                if (!mine) { bye.Set(); try { m.WaitOne(5000); } catch (AbandonedMutexException) { } }
-                return;
-            }
             if (!mine) { MessageBox.Show("Critter Button is already running. Look for its icon by the clock (it may be under the ^ arrow).", "Critter Button"); return; }
             if (Process.GetProcessesByName("FrogButton").Length > 0)
                 MessageBox.Show("Frog Button, the older version of this app, is still running. Right-click its icon by the clock and choose Exit, or both will react to your toy.", "Critter Button");
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
-            bye.Reset();
             MainForm f = new MainForm(Array.IndexOf(args, "--tray") >= 0);
-            ThreadPool.RegisterWaitForSingleObject(bye, delegate { f.Quit(); }, null, -1, true);
             Application.Run(f);
-            m.ReleaseMutex();
         }
     }
 }
