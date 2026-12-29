@@ -28,6 +28,20 @@ jobs:
           [System.Drawing.Graphics]::FromImage($img).CopyFromScreen(0, 0, 0, 0, $img.Size)
           $img.Save("$pwd\screen.png")
           if (-not $p.MainWindowTitle) { exit 1 }
+      - name: Start with Windows
+        shell: powershell
+        run: |
+          $csc = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
+          & $csc /nologo /main:StartupTest /out:startup.exe CritterButton.cs tests\StartupTest.cs
+          .\startup.exe; if ($LASTEXITCODE) { exit 1 }
+          # Now start the app the way Windows would at sign-in: through the shortcut.
+          Stop-Process -Name CritterButton; Start-Sleep 2
+          Add-Type -Path .\startup.exe
+          [Startup]::Set("$pwd\CritterButton.exe", $true)
+          Start-Process ([Startup]::Shortcut); Start-Sleep 6
+          $p = Get-Process CritterButton -ErrorAction Stop
+          "Started from shortcut, window hidden: $($p.MainWindowHandle -eq 0)"
+          if ($p.MainWindowHandle -ne 0) { exit 1 }
       - uses: actions/upload-artifact@v4
         if: always()
         with:

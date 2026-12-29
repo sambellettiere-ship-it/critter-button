@@ -559,6 +559,60 @@ public static class Actions
     static uint Ext(byte b) { return (b >= 0x21 && b <= 0x2E) || b == 0x5B || b >= 0xAD ? 1u : 0u; }
 }
 
+// ---------------------------------------------------------------- start with Windows
+// A plain shortcut in the person's own Startup folder, where they can see it and delete it.
+public static class Startup
+{
+    [ComImport, Guid("00021401-0000-0000-C000-000000000046")] class ShellLink { }
+    [ComImport, InterfaceType(ComInterfaceType.InterfaceIsIUnknown), Guid("000214F9-0000-0000-C000-000000000046")]
+    interface IShellLink
+    {
+        void GetPath([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder path, int size, IntPtr data, uint flags);
+        void GetIDList(out IntPtr list);
+        void SetIDList(IntPtr list);
+        void GetDescription([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder text, int size);
+        void SetDescription([MarshalAs(UnmanagedType.LPWStr)] string text);
+        void GetWorkingDirectory([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder dir, int size);
+        void SetWorkingDirectory([MarshalAs(UnmanagedType.LPWStr)] string dir);
+        void GetArguments([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder args, int size);
+        void SetArguments([MarshalAs(UnmanagedType.LPWStr)] string args);
+        void GetHotkey(out ushort key);
+        void SetHotkey(ushort key);
+        void GetShowCmd(out int cmd);
+        void SetShowCmd(int cmd);
+        void GetIconLocation([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder path, int size, out int index);
+        void SetIconLocation([MarshalAs(UnmanagedType.LPWStr)] string path, int index);
+        void SetRelativePath([MarshalAs(UnmanagedType.LPWStr)] string path, uint reserved);
+        void Resolve(IntPtr window, uint flags);
+        void SetPath([MarshalAs(UnmanagedType.LPWStr)] string path);
+    }
+
+    public static string Shortcut { get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Startup), "Critter Button.lnk"); } }
+
+    public static bool IsOn(string exe)
+    {
+        try
+        {
+            if (!File.Exists(Shortcut)) return false;
+            object link = new ShellLink();
+            ((System.Runtime.InteropServices.ComTypes.IPersistFile)link).Load(Shortcut, 0);
+            StringBuilder p = new StringBuilder(1024);
+            ((IShellLink)link).GetPath(p, p.Capacity, IntPtr.Zero, 0);
+            return string.Equals(p.ToString(), exe, StringComparison.OrdinalIgnoreCase);
+        }
+        catch (Exception) { return false; }
+    }
+
+    public static void Set(string exe, bool on)
+    {
+        if (!on) { File.Delete(Shortcut); return; }
+        object link = new ShellLink();
+        IShellLink l = (IShellLink)link;
+        l.SetPath(exe); l.SetArguments("--tray"); l.SetWorkingDirectory(Path.GetDirectoryName(exe)); l.SetDescription("Critter Button");
+        ((System.Runtime.InteropServices.ComTypes.IPersistFile)link).Save(Shortcut, true);
+    }
+}
+
 // ---------------------------------------------------------------- window
 public class MainForm : Form
 {
@@ -580,7 +634,6 @@ public class MainForm : Form
     bool loading = true, exiting, trayTip, startHidden;
     int heard; Toy cur;
     string flash; DateTime flashUntil;
-    const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
 
     public MainForm(bool hidden)
     {
@@ -626,8 +679,7 @@ public class MainForm : Form
         foreach (Toy t in set.Toys) toys.Items.Add(t);
         toys.SelectedIndex = 0; ShowToy();
         FillMics();
-        try { using (Microsoft.Win32.RegistryKey k = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(RunKey)) boot.Checked = k != null && (string)k.GetValue("CritterButton") == StartCommand; }
-        catch (Exception) { }
+        boot.Checked = Startup.IsOn(Application.ExecutablePath);
 
         toys.SelectedIndexChanged += delegate { if (!loading) { eng.CancelLearning(); flash = null; ShowToy(); } };
         add.Click += delegate { AddToy(); };
@@ -794,43 +846,15 @@ public class MainForm : Form
         }
     }
 
-    static string StartCommand { get { return "\"" + Application.ExecutablePath + "\" --tray"; } }
-
     bool undoing;
     void SetBoot()
     {
         if (undoing) return;
-        try
+        try { Startup.Set(Application.ExecutablePath, boot.Checked); }
+        catch (Exception e)
         {
-            using (Microsoft.Win32.RegistryKey k = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(RunKey))
-            {
-                if (boot.Checked)
-                {
-                    k.SetValue("CritterButton", StartCommand);
-                    k.DeleteValue("FrogButton", false);      // this app's first version
-                }
-                else k.DeleteValue("CritterButton", false);
-            }
-        }
-        catch (Exception)
-        {
-            // Windows or security software said no. Respect that and let the person decide.
-            bool wanted = boot.Checked;
-            undoing = true; boot.Checked = !wanted; undoing = false;
-            if (!wanted)
-            {
-                MessageBox.Show(this, "Windows or your security software didn't allow that change.\n\nYou can turn it off yourself in Settings > Apps > Startup.", "Start with Windows");
-                return;
-            }
-            if (MessageBox.Show(this, "Windows or your security software didn't let Critter Button add itself to startup. You can still add it yourself:\n\n"
-                + "1. Right-click CritterButton.exe and choose Copy.\n2. In your Startup folder, right-click an empty spot and choose Paste shortcut.\n\n"
-                + "Open both folders now?", "Start with Windows", MessageBoxButtons.YesNo) != DialogResult.Yes) return;
-            try
-            {
-                Process.Start("explorer.exe", "\"" + Environment.GetFolderPath(Environment.SpecialFolder.Startup) + "\"");
-                Process.Start("explorer.exe", "/select,\"" + Application.ExecutablePath + "\"");
-            }
-            catch (Exception e) { Flash(e.Message); }
+            undoing = true; boot.Checked = !boot.Checked; undoing = false;
+            MessageBox.Show(this, "Windows or your security software didn't allow that change:\n\n" + e.Message, "Start with Windows");
         }
     }
 
@@ -900,6 +924,7 @@ public static class Program
         bool mine;
         using (Mutex m = new Mutex(true, "CritterButton.SingleInstance", out mine))
         {
+            if (!mine && Array.IndexOf(args, "--tray") >= 0) return;
             if (!mine) { MessageBox.Show("Critter Button is already running. Look for its icon by the clock (it may be under the ^ arrow).", "Critter Button"); return; }
             if (Process.GetProcessesByName("FrogButton").Length > 0)
                 MessageBox.Show("Frog Button, the older version of this app, is still running. Right-click its icon by the clock and choose Exit, or both will react to your toy.", "Critter Button");
