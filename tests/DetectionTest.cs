@@ -25,7 +25,7 @@ static class DetectionTest
     static double[] Sound(string toy)
     {
         if (toy == "coqui") return Join(Tone(1300, 1320, .1, 1, .2), Hush(.06), Tone(1900, 2500, .18, 1, .2));
-        if (toy == "seagull") { double[] m = Tone(900, 700, .22, .3, 1, .8, .5, .3); return Join(m, Hush(.08), m, Hush(.08), m); }
+        if (toy == "seagull") return Join(Tone(700, 950, .12, .3, 1, .8, .5, .3), Tone(950, 650, .25, .3, 1, .8, .5, .3));
         if (toy == "duck") return Join(Tone(480, 420, .12, .3, .5, 1, .9, .6, .3), Hush(.05), Tone(470, 400, .15, .3, .5, 1, .9, .6, .3));
         if (toy == "pig") { double[] s = Tone(150, 170, .4, .1, .3, .5, .7, 1, .9, .7, .4); for (int i = 0; i < s.Length; i++) s[i] = s[i] * .6 + G() * .15; return s; }
         double[] c = Tone(1100, 1500, .5, 1, .3); for (int i = 0; i < c.Length; i++) if (i / 290 % 2 == 0) c[i] = 0; return c;  // toad
@@ -36,6 +36,13 @@ static class DetectionTest
         double click = U(.2, .7), vol = U(.18, .32);
         for (int i = 0; i < s.Length; i++) s[i] = s[i] * vol + (i < 160 ? G() * click * vol * Math.Exp(-i / 30.0) : 0);
         return s;
+    }
+    static double[] Overlap(double[] a, double[] b, double gap)
+    {
+        int g = (int)(gap * SR); double[] o = new double[Math.Max(a.Length, g + b.Length)];
+        for (int i = 0; i < a.Length; i++) o[i] += a[i];
+        for (int i = 0; i < b.Length; i++) o[g + i] += b[i];
+        return o;
     }
     static void Feed(ToyEngine e, double[] x, double noise)
     {
@@ -71,6 +78,24 @@ static class DetectionTest
                 for (int i = 0; i < 20; i++) { last = null; Feed(e, Press(k), noise); if (last != null && last.Name == k) right++; }
                 Check(right >= 19 && hits <= 20, k + " heard as itself " + right + "/20, noise " + noise);
             }
+        // Someone talking while a toy is taught makes its sound seem longer than it is.
+        // That must not make the app deaf to the other toys.
+        foreach (Toy t in all) t.CooldownFrames = 220;
+        Feed(e, Hush(5), .002);
+        foreach (double gap in new double[] { .6, .8, 1.0, 1.5, 2.5 })
+        {
+            List<string> got = new List<string>(); Action<Toy> was = e.Heard;
+            e.Heard = delegate(Toy t) { got.Add(t.Name); };
+            int right = 0;
+            for (int i = 0; i < 20; i++)
+            {
+                string a = i % 2 == 0 ? "seagull" : "coqui", b = i % 2 == 0 ? "coqui" : "seagull";
+                got.Clear(); Feed(e, Overlap(Press(a), Press(b), gap), .002); Feed(e, Hush(4), .002);
+                if (got.Count == 2 && got[0] == a && got[1] == b) right++;
+            }
+            e.Heard = was;
+            Check(right >= 18, "two toys pressed " + gap + " s apart, both heard " + right + "/20");
+        }
         hits = 0;
         for (int i = 0; i < 400; i++) { double[] c = Hush(U(.08, .3)); for (int j = 0; j < 600; j++) c[j] = G() * .3 * Math.Exp(-j / 60.0); Feed(e, c, .002); }
         Check(hits == 0, "ignores typing (" + hits + " false)");

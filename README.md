@@ -26,13 +26,14 @@ Any toy that plays the same sound each time should: frogs, seagulls, ducks, cats
 - **A toy that rotates through different sounds:** add it once per sound and give each entry the same action.
 - **Very short sounds** (under about a tenth of a second) are ignored so that typing doesn't set it off.
 
-It was built for a coquí frog. If you try another critter, please [open an issue](https://github.com/sambellettiere-ship-it/critter-button/issues) and say how it went.
+It has been tried with two real toys so far: a coquí frog and a "mine" seagull. If you try another critter, please [open an issue](https://github.com/sambellettiere-ship-it/critter-button/issues) and say how it went.
 
 ## If it misbehaves
 
 | Problem | Try |
 | --- | --- |
 | It misses presses | Move **Sensitivity** toward Eager, or teach it again with the toy where it normally sits |
+| It says "Almost heard" your toy | It was close: nudge **Sensitivity** toward Eager |
 | It goes off by itself | Move **Sensitivity** toward Strict |
 | "Can't hear a microphone" | Pick another microphone, and allow desktop apps in Windows Settings > Privacy > Microphone |
 | It hears you but never the toy | Turn off noise suppression for your microphone; it can erase sounds that aren't speech |

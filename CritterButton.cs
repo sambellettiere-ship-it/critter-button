@@ -22,6 +22,7 @@ public class Toy
     public int CooldownFrames = 60;                         // how long its sound lasts
     public string Action = "web", Url = "", Path = "", Key = "Play / Pause", Mods = "";
     public int Sens = 0;                                    // -5 strict .. 5 eager
+    public long QuietUntil = 0;                             // don't count one press twice
     public bool Trained { get { return Templates.Count > 0; } }
     public float Threshold { get { return Math.Max(0.4f, Math.Min(0.95f, AutoThreshold - 0.03f * Sens)); } }
     public override string ToString() { return Name.Trim() == "" ? "(no name)" : Name; }
@@ -41,11 +42,13 @@ public class ToyEngine
     int fill = N - Hop;
     readonly List<float[]> hist = new List<float[]>();
     float floor = -50; int warm = 0;
-    int cooldown = 0;
+    long frame = 0, lastHit = -1000, nearAt = 0;
+    Toy near; float nearScore;
 
     public volatile Toy[] Toys = new Toy[0];     // replaced, never edited in place
     public volatile float Level = -90, Score = 0;
     public Action<Toy> Heard;
+    public Action<Toy> Nearly;           // sounded a lot like this toy, but not quite enough
     public Action<int> SampleHeard;      // how many so far
     public Action<Toy, bool, Toy> LearnDone;   // toy, did it work, a toy it sounds just like
     Toy pupil;
@@ -108,7 +111,12 @@ public class ToyEngine
         if (hist.Count > T) hist.RemoveAt(0);
 
         if (learning) { Learn(f, loud); return; }
-        if (cooldown > 0) { cooldown--; Score = 0; return; }
+        frame++;
+        if (near != null && frame - nearAt > 15)
+        {
+            Toy n = near; near = null; nearScore = 0;
+            if (nearAt - lastHit > 40 && Nearly != null) Nearly(n);
+        }
         if (hist.Count < T || warm < 30) return;
 
         float peak = -200;
@@ -120,11 +128,14 @@ public class ToyEngine
         {
             float m = Match(now, toy);
             top = Math.Max(top, m);
-            if (m >= toy.Threshold && m > best) { best = m; winner = toy; }
+            if (m >= toy.Threshold - 0.12f && m > nearScore && frame >= toy.QuietUntil) { near = toy; nearScore = m; nearAt = frame; }
+            // A toy is ignored until its own sound is over, but the others still count.
+            if (m >= toy.Threshold && m > best && frame >= toy.QuietUntil) { best = m; winner = toy; }
         }
         Score = top;
         if (winner == null) return;
-        cooldown = winner.CooldownFrames;
+        near = null; nearScore = 0; lastHit = frame;
+        winner.QuietUntil = frame + winner.CooldownFrames;
         if (Heard != null) Heard(winner);
     }
 
@@ -163,8 +174,8 @@ public class ToyEngine
     {
         learning = false;
         List<float[]> ts = new List<float[]>();
-        int longest = 0;
-        foreach (List<float[]> c in caps) { ts.Add(Patch(c, 0)); longest = Math.Max(longest, c.Count - 30); }
+        List<int> lengths = new List<int>();
+        foreach (List<float[]> c in caps) { ts.Add(Patch(c, 0)); lengths.Add(c.Count - 30); }
         // How well does each press match the others? Forgive one odd press.
         List<float> scores = new List<float>();
         for (int i = 0; i < ts.Count; i++)
@@ -177,7 +188,7 @@ public class ToyEngine
             }
             scores.Add(best);
         }
-        List<float> sorted = new List<float>(scores); sorted.Sort();
+        List<float> sorted = new List<float>(scores); sorted.Sort(); lengths.Sort();
         bool ok = sorted[1] >= 0.6f;
         Toy twin = null;
         if (ok)
@@ -193,8 +204,8 @@ public class ToyEngine
             pupil.Templates = ts;
             float low = sorted[0] < 0.6f ? sorted[1] : sorted[0];
             pupil.AutoThreshold = Math.Max(0.6f, Math.Min(0.82f, low - 0.1f));
-            pupil.CooldownFrames = Math.Max(40, Math.Min(240, longest + 5));
-            cooldown = 40;
+            pupil.CooldownFrames = Math.Max(40, Math.Min(240, lengths[lengths.Count / 2] + 5));
+            pupil.QuietUntil = frame + 40;
         }
         if (LearnDone != null) LearnDone(pupil, ok, twin);
     }
@@ -637,6 +648,7 @@ public class MainForm : Form
         meter.Paint += PaintMeter;
 
         eng.Heard = delegate(Toy t) { Ui(delegate { Fire(t, "Heard " + t + "!"); }); };
+        eng.Nearly = delegate(Toy t) { Ui(delegate { Flash("Almost heard " + t + ". Try more Eager?"); }); };
         eng.SampleHeard = delegate(int n) { Ui(delegate { heard = n; }); };
         eng.LearnDone = delegate(Toy t, bool ok, Toy twin) { Ui(delegate {
             if (!ok) { Flash("Those didn't sound alike. Try again."); return; }
