@@ -9,7 +9,7 @@ static class StartupTest
         string exe = Path.GetFullPath("CritterButton.exe");
         bool before = Startup.IsOn(exe);
         Startup.Set(exe, true);
-        bool on = File.Exists(Startup.Shortcut) && Startup.IsOn(exe), other = Startup.IsOn(@"C:\\somewhere\\else.exe");
+        bool on = File.Exists(Startup.Shortcut) && Startup.IsOn(exe), other = Startup.IsOn(@"C:\somewhere\else.exe");
         Startup.Set(exe, false);
         bool off = !File.Exists(Startup.Shortcut) && !Startup.IsOn(exe);
         Console.WriteLine("before=" + before + " on=" + on + " other=" + other + " off=" + off);

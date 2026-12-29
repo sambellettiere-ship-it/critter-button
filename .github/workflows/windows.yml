@@ -36,7 +36,7 @@ jobs:
           .\startup.exe; if ($LASTEXITCODE) { exit 1 }
           # Now start the app the way Windows would at sign-in: through the shortcut.
           Stop-Process -Name CritterButton; Start-Sleep 2
-          Add-Type -Path .\startup.exe
+          [void][Reflection.Assembly]::LoadFrom("$pwd\startup.exe")
           [Startup]::Set("$pwd\CritterButton.exe", $true)
           Start-Process ([Startup]::Shortcut); Start-Sleep 6
           $p = Get-Process CritterButton -ErrorAction Stop
