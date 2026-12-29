@@ -70,6 +70,10 @@ Untick **Start with Windows**, right-click the icon and choose **Exit**, then de
 
 Edit `CritterButton.cs` and run `Build.bat` to rebuild. Stick to C# 5, which is what the built-in compiler understands. The tests in `tests/` play made-up toy sounds through the real detection code, and run on Windows for every push.
 
+## Say thanks
+
+Critter Button is free. If it made you smile, you can leave a tip on [Ko-fi](https://ko-fi.com/sambellettiere) or [Buy Me a Coffee](https://buymeacoffee.com/sambellettw).
+
 ## License
 
 [MIT](LICENSE)
