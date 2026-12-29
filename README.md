@@ -74,6 +74,8 @@ Edit `CritterButton.cs` and run `Build.bat` to rebuild. Stick to C# 5, which is 
 
 Critter Button is free. If it made you smile, you can leave a tip on [Ko-fi](https://ko-fi.com/sambellettiere) or [Buy Me a Coffee](https://buymeacoffee.com/sambellettw).
 
+Made by [Sam Bellettiere](https://sambellettiere.com).
+
 ## License
 
 [MIT](LICENSE)
