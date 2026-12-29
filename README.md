@@ -4,8 +4,6 @@ Turn a noisy one-key fidget toy into a real button for your Windows PC. Press th
 
 These toys are a single keyboard switch with an animal on top that croaks, quacks or yells "mine!" when you press it. The USB-C port on most of them seems to be for charging only, so the computer never sees the press. Critter Button **listens for the toy's sound through your microphone** instead. No soldering, no opening the toy.
 
-![The Critter Button window](docs/screenshot.png)
-
 ## Set it up
 
 You need Windows 10 or 11 and a microphone (a webcam or headset is fine).
