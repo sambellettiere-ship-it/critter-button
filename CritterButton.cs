@@ -796,19 +796,42 @@ public class MainForm : Form
 
     static string StartCommand { get { return "\"" + Application.ExecutablePath + "\" --tray"; } }
 
+    bool undoing;
     void SetBoot()
     {
+        if (undoing) return;
         try
         {
             using (Microsoft.Win32.RegistryKey k = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(RunKey))
+            {
                 if (boot.Checked)
                 {
                     k.SetValue("CritterButton", StartCommand);
                     k.DeleteValue("FrogButton", false);      // this app's first version
                 }
                 else k.DeleteValue("CritterButton", false);
+            }
         }
-        catch (Exception e) { Flash(e.Message); }
+        catch (Exception)
+        {
+            // Windows or security software said no. Respect that and let the person decide.
+            bool wanted = boot.Checked;
+            undoing = true; boot.Checked = !wanted; undoing = false;
+            if (!wanted)
+            {
+                MessageBox.Show(this, "Windows or your security software didn't allow that change.\n\nYou can turn it off yourself in Settings > Apps > Startup.", "Start with Windows");
+                return;
+            }
+            if (MessageBox.Show(this, "Windows or your security software didn't let Critter Button add itself to startup. You can still add it yourself:\n\n"
+                + "1. Right-click CritterButton.exe and choose Copy.\n2. In your Startup folder, right-click an empty spot and choose Paste shortcut.\n\n"
+                + "Open both folders now?", "Start with Windows", MessageBoxButtons.YesNo) != DialogResult.Yes) return;
+            try
+            {
+                Process.Start("explorer.exe", "\"" + Environment.GetFolderPath(Environment.SpecialFolder.Startup) + "\"");
+                Process.Start("explorer.exe", "/select,\"" + Application.ExecutablePath + "\"");
+            }
+            catch (Exception e) { Flash(e.Message); }
+        }
     }
 
     void FillMics()

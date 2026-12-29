@@ -35,6 +35,7 @@ It has been tried with two real toys so far: a coquí frog and a "mine" seagull.
 | It misses presses | Move **Sensitivity** toward Eager, or teach it again with the toy where it normally sits |
 | It says "Almost heard" your toy | It was close: nudge **Sensitivity** toward Eager |
 | It goes off by itself | Move **Sensitivity** toward Strict |
+| **Start with Windows** won't stay ticked | Something on your PC is protecting the startup list. Press **Win+R**, type `shell:startup`, and paste a shortcut to `CritterButton.exe` there |
 | "Can't hear a microphone" | Pick another microphone, and allow desktop apps in Windows Settings > Privacy > Microphone |
 | It hears you but never the toy | Turn off noise suppression for your microphone; it can erase sounds that aren't speech |
 
