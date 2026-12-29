@@ -8,9 +8,10 @@ These toys are a single keyboard switch with an animal on top that croaks, quack
 
 You need Windows 10 or 11 and a microphone (a webcam or headset is fine).
 
-1. Download [**CritterButton.bat**](https://github.com/sambellettiere-ship-it/critter-button/releases/latest/download/CritterButton.bat) and double-click it. Windows may warn you because it is a script from the internet. You can read it in Notepad first; choose **More info > Run anyway** to continue.
-2. Click **Teach its sound** and press your toy 5 times, letting each sound finish.
-3. Choose what it does: open a website, open an app or file, or press a keyboard shortcut or media key.
+1. [**Download the ZIP**](https://github.com/sambellettiere-ship-it/critter-button/archive/refs/heads/main.zip), right-click it and choose **Extract All**.
+2. Open the extracted folder and double-click **Install.bat**. See [the note on warnings](#windows-or-antivirus-warnings) if something objects.
+3. Click **Teach its sound** and press your toy 5 times, letting each sound finish.
+4. Choose what it does: open a website, open an app or file, or press a keyboard shortcut or media key.
 
 Close or minimize the window and it keeps listening from the icon by the clock. Right-click that icon to pause or exit.
 
@@ -36,13 +37,19 @@ It was built for a coquí frog. If you try another critter, please [open an issu
 
 Expect a delay of a bit under half a second, because the app has to hear the start of the sound first.
 
+## Windows or antivirus warnings
+
+Critter Button is a hobby project, so it isn't signed by a known publisher, and it builds a brand-new program on your PC that listens to the microphone. Security software is right to be curious about that. Bitdefender blocked an earlier version.
+
+Please don't turn your antivirus off for it. Read `Install.bat` and `CritterButton.cs` first; both are plain text. If you're satisfied and it is still blocked, you can report a false positive to your antivirus maker or allow just this program. If you're not sure, don't run it.
+
 ## Privacy
 
 Sound is checked in memory on your PC. It is never recorded, saved or sent, and the app makes no network connections of its own. What it saves is a small numeric fingerprint of each toy, along with your settings.
 
 ## How it works
 
-`CritterButton.bat` is the installer and the full source code in one file. It uses the C# compiler that ships with Windows to build `CritterButton.exe` in `%LOCALAPPDATA%\CritterButton`, then starts it.
+`CritterButton.cs` is the whole app. `Install.bat` builds it with the C# compiler that ships with Windows, puts `CritterButton.exe` in `%LOCALAPPDATA%\CritterButton` and starts it.
 
 The app splits sound into 24 pitch bands about 60 times a second. When something louder than the background happens, it compares the last third of a second with the fingerprints it learned.
 
@@ -52,7 +59,7 @@ Untick **Start with Windows**, right-click the icon and choose **Exit**, then de
 
 ## Changing the code
 
-Edit `CritterButton.bat` below the `*/` line and double-click it to rebuild. Stick to C# 5, which is what the built-in compiler understands, and keep Windows (CRLF) line endings. The tests in `tests/` play made-up toy sounds through the real detection code, and run on Windows for every push.
+Edit `CritterButton.cs` and run `Install.bat` to rebuild. Stick to C# 5, which is what the built-in compiler understands. The tests in `tests/` play made-up toy sounds through the real detection code, and run on Windows for every push.
 
 ## License
 

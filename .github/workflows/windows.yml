@@ -11,16 +11,20 @@ jobs:
       - name: Detection tests
         shell: cmd
         run: |
-          "%WINDIR%\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /main:DetectionTest /out:test.exe CritterButton.bat tests\DetectionTest.cs
+          "%WINDIR%\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /main:DetectionTest /out:test.exe CritterButton.cs tests\DetectionTest.cs
           if errorlevel 1 exit /b 1
           test.exe
       - name: Install and start the app
         shell: pwsh
         run: |
-          Start-Process cmd -ArgumentList '/c', 'CritterButton.bat' -RedirectStandardInput LICENSE
-          Start-Sleep 15
-          Get-Content "$env:LOCALAPPDATA\CritterButton\build.log"
+          cmd /c "Install.bat < LICENSE"
+          Start-Sleep 8
+          $first = (Get-Process CritterButton -ErrorAction Stop).Id
+          cmd /c "Install.bat < LICENSE"   # updating replaces the running copy
+          Start-Sleep 8
           $p = Get-Process CritterButton -ErrorAction Stop
+          "Processes: $(@($p).Count), replaced: $($p.Id -ne $first)"
+          if (@($p).Count -ne 1 -or $p.Id -eq $first) { exit 1 }
           "Window: $($p.MainWindowTitle)"
           Add-Type -AssemblyName System.Windows.Forms, System.Drawing
           $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
